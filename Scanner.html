@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>M Square Creations — QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    :root{--wine:#762b45;--rose:#f8edf1;--line:#eadde2;--ink:#29232a}
+    *{box-sizing:border-box}body{margin:0;padding:18px;background:#fbf8f9;color:var(--ink);font:16px Arial,sans-serif}
+    main{max-width:620px;margin:0 auto}.head{background:var(--wine);color:#fff;padding:18px;border-radius:14px}
+    .panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+    button{border:0;border-radius:10px;padding:12px 16px;font-weight:700;font-size:15px;background:var(--wine);color:#fff;cursor:pointer}
+    input{width:100%;padding:12px;border:1px solid #d8cbd1;border-radius:9px;font-size:16px;margin:8px 0}
+    #reader{width:100%;margin-top:12px}.muted{color:#756b72;font-size:13px}.status{padding:12px;border-radius:9px;background:var(--rose);margin-top:12px;overflow-wrap:anywhere}.error{background:#fff0f0;color:#9b2020}
+    .row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+  </style>
+</head>
+<body>
+<main>
+  <header class="head"><h2 style="margin:0 0 6px">M SQUARE CREATIONS</h2><div>Separate QR Scanner</div></header>
+  <section class="panel">
+    <p>Allow camera access on this page. Point the camera at a jewellery QR code containing a Product ID such as <b>MSC-NK-0001</b>.</p>
+    <div class="row"><button id="start" onclick="startScanner()">Start camera</button><button onclick="switchCamera()" style="background:#f8edf1;color:#762b45">Switch camera</button></div>
+    <div id="reader"></div>
+    <div id="status" class="status">Waiting to start camera.</div>
+  </section>
+  <section class="panel">
+    <b>Camera not available?</b>
+    <p class="muted">You can type the Product ID printed in the QR label instead.</p>
+    <input id="manualId" placeholder="Example: MSC-NK-0001" autocomplete="off">
+    <button onclick="returnToInventory(document.getElementById('manualId').value)">Use Product ID</button>
+  </section>
+</main>
+<script>
+let qr=null,cameras=[],cameraIndex=0,started=false;
+const statusEl=document.getElementById('status');
+function status(message,isError=false){statusEl.className='status'+(isError?' error':'');statusEl.textContent=message;}
+function getReturnUrl(){const raw=new URLSearchParams(location.search).get('return');if(!raw)throw new Error('Return address is missing. Reopen the scanner from your inventory page.');const u=new URL(raw);if(u.origin!=='https://script.google.com'||!u.pathname.includes('/macros/s/'))throw new Error('Invalid inventory return address.');return u;}
+async function startScanner(){
+  try{
+    getReturnUrl();
+    if(!window.Html5Qrcode)throw new Error('QR scanning library did not load. Check your internet connection and reload this page.');
+    if(!qr)qr=new Html5Qrcode('reader');
+    cameras=await Html5Qrcode.getCameras();
+    if(!cameras.length)throw new Error('No camera was detected by this browser.');
+    if(cameraIndex>=cameras.length)cameraIndex=0;
+    await qr.start(cameras[cameraIndex].id,{fps:10,qrbox:{width:240,height:240}},async text=>{
+      const id=String(text||'').trim();
+      if(!id)return;
+      status('Scanned '+id+'. Returning to inventory…');
+      try{if(started){await qr.stop();started=false;}}catch(e){}
+      returnToInventory(id);
+    },()=>{});
+    started=true;status('Camera started. Point it at a Product QR code.');
+  }catch(e){status('Camera could not start: '+(e.message||e),true);}
+}
+async function switchCamera(){if(!cameras.length){cameraIndex=0;await startScanner();return;}if(started){try{await qr.stop();}catch(e){}started=false;}cameraIndex=(cameraIndex+1)%cameras.length;await startScanner();}
+function returnToInventory(value){const id=String(value||'').trim();if(!id){status('Enter or scan a Product ID first.',true);return;}try{const u=getReturnUrl();u.searchParams.set('scan',id);location.href=u.toString();}catch(e){status(e.message||e,true);}}
+</script>
+</body>
+</html>
